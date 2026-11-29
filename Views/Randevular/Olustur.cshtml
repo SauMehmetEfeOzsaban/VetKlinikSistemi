@@ -1,0 +1,204 @@
+﻿@* Formdan gelecek verileri tasiyan ViewModel *@
+@model VetKlinikSistemi.Models.ViewModels.RandevuFormViewModel
+
+@{
+    ViewData["Title"] = "Yeni Randevu Al";
+}
+
+<h2 class="mb-3">Yeni Randevu Al</h2>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        @* Form gonderildiginde RandevularController -> Olustur (POST) metoduna gider *@
+        <form asp-action="Olustur" method="post">
+            @* Cakisma hatasi gibi genel sunucu hatalari burada kirmizi kutu olarak gorunur *@
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+
+            <div class="row g-3">
+                @* 1. Evcil Hayvan secimi (ViewBag'den dolar) *@
+                <div class="col-md-6">
+                    <label asp-for="EvcilHayvanId" class="form-label"></label>
+                    <select asp-for="EvcilHayvanId" asp-items="ViewBag.EvcilHayvanlar" class="form-select">
+                        <option value="">-- Evcil Hayvan Seçiniz --</option>
+                    </select>
+                    <span asp-validation-for="EvcilHayvanId" class="text-danger"></span>
+                </div>
+
+                @* 2. Klinik secimi (secilince alttaki Hizmet kutusu AJAX ile dolar) *@
+                <div class="col-md-6">
+                    <label asp-for="KlinikId" class="form-label"></label>
+                    <select asp-for="KlinikId" asp-items="ViewBag.Klinikler" class="form-select" id="KlinikId">
+                        <option value="">-- Klinik Seçiniz --</option>
+                    </select>
+                    <span asp-validation-for="KlinikId" class="text-danger"></span>
+                </div>
+
+                @* 3. Hizmet secimi (klinige gore dinamik dolar) *@
+                <div class="col-md-6">
+                    <label asp-for="HizmetId" class="form-label"></label>
+                    <select asp-for="HizmetId" class="form-select" id="HizmetId">
+                        <option value="">-- Önce Klinik Seçiniz --</option>
+                    </select>
+                    <span asp-validation-for="HizmetId" class="text-danger"></span>
+                </div>
+
+                @* 4. Tarih secimi (min ozelligi ile bugunden onceki gunler secilemez) *@
+                <div class="col-md-6">
+                    <label asp-for="Tarih" class="form-label"></label>
+                    <input asp-for="Tarih" type="date" class="form-control" id="Tarih"
+                           min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                    <span asp-validation-for="Tarih" class="text-danger"></span>
+                </div>
+
+                @* 5. Uygun Veteriner secimi (hizmet ve tarihe gore bos olanlar gelir) *@
+                <div class="col-md-6">
+                    <label asp-for="VeterinerId" class="form-label"></label>
+                    <select asp-for="VeterinerId" class="form-select" id="VeterinerId">
+                        <option value="">-- Önce Hizmet ve Tarih Seçiniz --</option>
+                    </select>
+                    <span asp-validation-for="VeterinerId" class="text-danger"></span>
+                </div>
+
+                @* 6. Uygun Saat secimi (secilen veterinerin o gunku bos saatleri gelir) *@
+                <div class="col-md-6">
+                    <label asp-for="BaslangicSaati" class="form-label"></label>
+                    <select asp-for="BaslangicSaati" class="form-select" id="BaslangicSaati">
+                        <option value="">-- Önce Veteriner Seçiniz --</option>
+                    </select>
+                    <span asp-validation-for="BaslangicSaati" class="text-danger"></span>
+                </div>
+            </div>
+
+            @* Kac tane uygun hekim ve bos saat bulundugunu yazan bilgi satiri *@
+            <div id="slotBilgi" class="form-text text-muted mt-2"></div>
+
+            <div class="mt-4 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Randevu Oluştur</button>
+                <a asp-action="Index" class="btn btn-secondary">İptal</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    @* Istemci tarafi (jQuery) form dogrulamasini aktif eder *@
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        // Sunucudan gelen uygun saat listesini hafizada tutuyoruz ki veteriner degisince tekrar sunucuya sormayalim
+        let tumSlotlar = [];
+
+        // Secilen klinige ait hizmetleri AJAX ile cekip Hizmet dropdown'ina doldurur
+        function hizmetleriYukle(klinikId, seciliHizmetId = null) {
+            const $hizmet = $("#HizmetId");
+            // Alt kutulari sifirla
+            $hizmet.empty().append('<option value="">-- Hizmet Seçiniz --</option>');
+            $("#VeterinerId").empty().append('<option value="">-- Önce Hizmet ve Tarih Seçiniz --</option>');
+            $("#BaslangicSaati").empty().append('<option value="">-- Önce Veteriner Seçiniz --</option>');
+            $("#slotBilgi").text("");
+
+            if (!klinikId) return;
+
+            // Controller'daki KlinigeGoreHizmetler metoduna GET istegi at
+            $.getJSON("/Randevular/KlinigeGoreHizmetler", { klinikId: klinikId }, function (veri) {
+                $.each(veri, function (i, h) {
+                    const secili = seciliHizmetId && seciliHizmetId == h.id ? "selected" : "";
+                    $hizmet.append(`<option value="${h.id}" ${secili}>${h.ad} (${h.sureDakika} dk - ${h.ucret} TL)</option>`);
+                });
+
+                // Eger onceden secili bir hizmet varsa uygun saatleri de hemen yukle
+                if (seciliHizmetId) {
+                    uygunSaatleriYukle();
+                }
+            });
+        }
+
+        // Secilen hizmet ve tarih icin uygun hekimleri ve bos saatleri AJAX ile ceker
+        function uygunSaatleriYukle(seciliVetId = null, seciliSaat = null) {
+            const hizmetId = $("#HizmetId").val();
+            const tarih = $("#Tarih").val();
+            const $vet = $("#VeterinerId");
+            const $saat = $("#BaslangicSaati");
+
+            $vet.empty().append('<option value="">-- Veteriner Seçiniz --</option>');
+            $saat.empty().append('<option value="">-- Saat Seçiniz --</option>');
+            $("#slotBilgi").text("");
+
+            if (!hizmetId || !tarih) return;
+
+            // Controller'daki UygunSaatler metoduna istek at
+            $.getJSON("/Randevular/UygunSaatler", { hizmetId: hizmetId, tarih: tarih }, function (veri) {
+                tumSlotlar = veri;
+
+                // Hic bos saat yoksa kullaniciyi bilgilendir
+                if (!veri || veri.length === 0) {
+                    $("#slotBilgi").text("Seçilen tarih ve hizmet için uygun hekim veya boş saat bulunamadı.");
+                    return;
+                }
+
+                // Ayni veteriner birden fazla saatte gelecegi icin Map ile her veterineri 1 kez listele
+                const veterinerMap = new Map();
+                veri.forEach(s => {
+                    if (!veterinerMap.has(s.veterinerId)) {
+                        veterinerMap.set(s.veterinerId, s.veterinerAdSoyad);
+                    }
+                });
+
+                // Veteriner dropdown'ini doldur
+                veterinerMap.forEach((ad, id) => {
+                    const secili = seciliVetId && seciliVetId == id ? "selected" : "";
+                    $vet.append(`<option value="${id}" ${secili}>${ad}</option>`);
+                });
+
+                $("#slotBilgi").text(`${veterinerMap.size} uygun hekim, toplam ${veri.length} boş saat dilimi bulundu.`);
+
+                if (seciliVetId) {
+                    saatleriDoldur(seciliVetId, seciliSaat);
+                }
+            });
+        }
+
+        // Secilen veterinerin bos saatlerini hafizadaki tumSlotlar dizisinden suzup Saat kutusuna doldurur
+        function saatleriDoldur(veterinerId, seciliSaat = null) {
+            const $saat = $("#BaslangicSaati");
+            $saat.empty().append('<option value="">-- Saat Seçiniz --</option>');
+
+            if (!veterinerId) return;
+
+            const vetSlotlari = tumSlotlar.filter(s => s.veterinerId == veterinerId);
+            vetSlotlari.forEach(s => {
+                const secili = seciliSaat && seciliSaat == s.baslangicSaati ? "selected" : "";
+                $saat.append(`<option value="${s.baslangicSaati}" ${secili}>${s.saatAraligi}</option>`);
+            });
+        }
+
+        // Kullanici dropdown'larda secim degistirdiginde ilgili fonksiyonlari tetikle
+        $("#KlinikId").on("change", function () {
+            hizmetleriYukle($(this).val());
+        });
+
+        $("#HizmetId, #Tarih").on("change", function () {
+            uygunSaatleriYukle();
+        });
+
+        $("#VeterinerId").on("change", function () {
+            saatleriDoldur($(this).val());
+        });
+
+        // Sayfa acildiginda (ornegin hata donup sayfa yeniden yuklendiginde) eski secimleri geri getir
+        $(document).ready(function () {
+            const ilkKlinik = $("#KlinikId").val();
+            const ilkHizmet = "@Model.HizmetId";
+            const ilkVet = "@Model.VeterinerId";
+            const ilkSaat = "@Model.BaslangicSaati";
+
+            if (ilkKlinik && ilkKlinik !== "0") {
+                hizmetleriYukle(ilkKlinik, ilkHizmet !== "0" ? ilkHizmet : null);
+                setTimeout(() => {
+                    if (ilkHizmet && ilkHizmet !== "0") {
+                        uygunSaatleriYukle(ilkVet !== "0" ? ilkVet : null, ilkSaat);
+                    }
+                }, 300);
+            }
+        });
+    </script>
+}

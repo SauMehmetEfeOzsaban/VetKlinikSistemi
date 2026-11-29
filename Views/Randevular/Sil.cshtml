@@ -1,0 +1,43 @@
+﻿@* Silinmek uzere secilen randevuyu model olarak aliyoruz *@
+@model VetKlinikSistemi.Models.Entities.Randevu
+
+@{
+    ViewData["Title"] = "Randevu Sil";
+}
+
+<h2 class="text-danger mb-3">Randevu Kaydını Sil</h2>
+
+@* Kullanici yanlislikla silmesin diye onay uyarisi *@
+<div class="alert alert-warning">
+    Aşağıdaki randevu kaydını kalıcı olarak silmek istediğinize emin misiniz?
+</div>
+
+@* Silinecek randevunun ozet bilgileri *@
+<div class="card shadow-sm mb-3">
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-3">Evcil Hayvan</dt>
+            <dd class="col-sm-9">@Model.EvcilHayvan?.Ad</dd>
+
+            <dt class="col-sm-3">Hizmet</dt>
+            <dd class="col-sm-9">@Model.Hizmet?.Ad</dd>
+
+            <dt class="col-sm-3">Veteriner Hekim</dt>
+            <dd class="col-sm-9">@Model.Veteriner?.AdSoyad</dd>
+
+            <dt class="col-sm-3">Tarih / Saat</dt>
+            <dd class="col-sm-9">
+                @Model.BaslangicTarihSaati.ToString("dd.MM.yyyy HH:mm") - @Model.BitisTarihSaati.ToString("HH:mm")
+            </dd>
+
+            <dt class="col-sm-3">Durum</dt>
+            <dd class="col-sm-9">@Model.Durum</dd>
+        </dl>
+    </div>
+</div>
+
+@* Silme islemi guvenlik geregi mutlaka POST istegiyle yapilir *@
+<form asp-action="Sil" asp-route-id="@Model.Id" method="post" class="d-flex gap-2">
+    <button type="submit" class="btn btn-danger">Evet, Sil</button>
+    <a asp-action="Index" class="btn btn-secondary">Vazgeç</a>
+</form>

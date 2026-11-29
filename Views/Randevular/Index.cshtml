@@ -1,0 +1,99 @@
+﻿@* Controller'dan gelen randevu listesini model olarak aliyoruz *@
+@model List<VetKlinikSistemi.Models.Entities.Randevu>
+@using VetKlinikSistemi.Models.Entities
+
+@{
+    // Tarayici sekmesinde gorunecek sayfa basligi
+    ViewData["Title"] = "Randevularım";
+}
+
+@* Ust baslik ve sagda "Yeni Randevu Al" butonu *@
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>@(User.IsInRole("Admin") ? "Tüm Randevular" : "Randevularım")</h2>
+    <a asp-action="Olustur" class="btn btn-primary">+ Yeni Randevu Al</a>
+</div>
+
+@* Eger hic randevu yoksa bos tablo yerine bilgi kutusu goster *@
+@if (!Model.Any())
+{
+    <div class="alert alert-info">
+        Henüz kayıtlı bir randevunuz bulunmuyor. Hemen yeni bir randevu oluşturabilirsiniz.
+    </div>
+}
+else
+{
+    @* Kucuk ekranlarda tablonun tasmamasi icin Bootstrap table-responsive *@
+    <div class="table-responsive">
+        <table class="table table-hover align-middle border">
+            <thead class="table-light">
+                <tr>
+                    <th>Tarih / Saat</th>
+                    <th>Evcil Hayvan</th>
+                    <th>Klinik</th>
+                    <th>Hizmet</th>
+                    <th>Veteriner</th>
+                    <th>Süre / Ücret</th>
+                    <th>Durum</th>
+                    <th class="text-end">İşlemler</th>
+                </tr>
+            </thead>
+            <tbody>
+                @* Listedeki her bir randevu icin tabloda yeni bir satir olustur *@
+                @foreach (var item in Model)
+                {
+                    @* Randevunun durumuna gore Bootstrap rozet (badge) rengini belirle *@
+                    var rozetSinifi = item.Durum switch
+                    {
+                        RandevuDurumu.Bekliyor => "bg-warning text-dark",
+                        RandevuDurumu.Onaylandi => "bg-success",
+                        RandevuDurumu.Reddedildi => "bg-danger",
+                        RandevuDurumu.Tamamlandi => "bg-primary",
+                        RandevuDurumu.IptalEdildi => "bg-secondary",
+                        _ => "bg-dark"
+                    };
+
+                    <tr>
+                        <td>
+                            @* Tarih ve baslangic-bitis saatini okunakli formatta yazdir *@
+                            <strong>@item.BaslangicTarihSaati.ToString("dd.MM.yyyy")</strong><br />
+                            <small class="text-muted">
+                                @item.BaslangicTarihSaati.ToString("HH:mm") - @item.BitisTarihSaati.ToString("HH:mm")
+                            </small>
+                        </td>
+                        <td>@item.EvcilHayvan?.Ad</td>
+                        <td>@item.Klinik?.Ad</td>
+                        <td>@item.Hizmet?.Ad</td>
+                        <td>@item.Veteriner?.AdSoyad</td>
+                        <td>@item.SureDakika dk / @item.Ucret.ToString("N2") TL</td>
+                        <td><span class="badge @rozetSinifi">@item.Durum</span></td>
+                        <td class="text-end text-nowrap">
+                            @* Detay sayfasina giden link *@
+                            <a asp-action="Detay" asp-route-id="@item.Id" class="btn btn-sm btn-outline-info">Detay</a>
+
+                            @* Sadece "Bekliyor" durumundaki randevularda Duzenle butonu gozukur *@
+                            @if (item.Durum == RandevuDurumu.Bekliyor)
+                            {
+                                <a asp-action="Duzenle" asp-route-id="@item.Id" class="btn btn-sm btn-outline-warning">Düzenle</a>
+                            }
+
+                            @* Bekliyor veya Onaylandi durumundaysa Iptal Et butonu gozukur (POST ile gider) *@
+                            @if (item.Durum == RandevuDurumu.Bekliyor || item.Durum == RandevuDurumu.Onaylandi)
+                            {
+                                <form asp-action="IptalEt" asp-route-id="@item.Id" method="post" class="d-inline"
+                                      onsubmit="return confirm('Bu randevuyu iptal etmek istediğinize emin misiniz?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">İptal Et</button>
+                                </form>
+                            }
+
+                            @* Admin her randevuyu silebilir; uye ise onaylanmis/tamamlanmis olani silemez *@
+                            @if (User.IsInRole("Admin") || (item.Durum != RandevuDurumu.Onaylandi && item.Durum != RandevuDurumu.Tamamlandi))
+                            {
+                                <a asp-action="Sil" asp-route-id="@item.Id" class="btn btn-sm btn-outline-danger">Sil</a>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

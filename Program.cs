@@ -16,6 +16,7 @@ builder.Services.AddScoped<IHizmetServisi, HizmetServisi>();
 builder.Services.AddScoped<IVeterinerServisi, VeterinerServisi>();
 builder.Services.AddScoped<IEvcilHayvanServisi, EvcilHayvanServisi>();
 builder.Services.AddScoped<IAsiKaydiServisi, AsiKaydiServisi>();
+builder.Services.AddScoped<IRandevuServisi, RandevuServisi>();
 // Veritabani baglantisi (User Secrets uzerinden okunur)
 builder.Services.AddDbContext<UygulamaDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));

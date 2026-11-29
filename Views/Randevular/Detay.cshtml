@@ -1,0 +1,63 @@
+﻿@* Tek bir randevu nesnesini model olarak aliyoruz *@
+@model VetKlinikSistemi.Models.Entities.Randevu
+@using VetKlinikSistemi.Models.Entities
+
+@{
+    ViewData["Title"] = "Randevu Detayı";
+}
+
+@* Randevu bilgilerini sik bir Bootstrap karti icinde gosteriyoruz *@
+<div class="card shadow-sm">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Randevu Detayı (#@Model.Id)</h5>
+        <span class="badge bg-light text-dark">@Model.Durum</span>
+    </div>
+    <div class="card-body">
+        @* Bootstrap'in dl/dt/dd yapisiyla sol tarafta baslik, sag tarafta deger gosterilir *@
+        <dl class="row mb-0">
+            <dt class="col-sm-3">Evcil Hayvan</dt>
+            <dd class="col-sm-9">@Model.EvcilHayvan?.Ad (@Model.EvcilHayvan?.Tur)</dd>
+
+            <dt class="col-sm-3">Klinik</dt>
+            <dd class="col-sm-9">@Model.Klinik?.Ad</dd>
+
+            <dt class="col-sm-3">Hizmet</dt>
+            <dd class="col-sm-9">@Model.Hizmet?.Ad</dd>
+
+            <dt class="col-sm-3">Veteriner Hekim</dt>
+            <dd class="col-sm-9">@Model.Veteriner?.Unvan @Model.Veteriner?.AdSoyad</dd>
+
+            <dt class="col-sm-3">Tarih ve Saat</dt>
+            <dd class="col-sm-9">
+                @Model.BaslangicTarihSaati.ToString("dd.MM.yyyy HH:mm") - @Model.BitisTarihSaati.ToString("HH:mm")
+            </dd>
+
+            <dt class="col-sm-3">Hizmet Süresi</dt>
+            <dd class="col-sm-9">@Model.SureDakika dakika</dd>
+
+            <dt class="col-sm-3">Ücret</dt>
+            <dd class="col-sm-9">@Model.Ucret.ToString("N2") TL</dd>
+
+            <dt class="col-sm-3">Oluşturulma Tarihi</dt>
+            <dd class="col-sm-9">@Model.OlusturulmaTarihi.ToString("dd.MM.yyyy HH:mm")</dd>
+
+            @* Eger veteriner muayene notu girmisse onu sadece okunabilir kutuda goster *@
+            @if (!string.IsNullOrWhiteSpace(Model.MuayeneNotu))
+            {
+                <dt class="col-sm-3">Muayene Notu</dt>
+                <dd class="col-sm-9">
+                    <div class="p-3 bg-light border rounded">@Model.MuayeneNotu</div>
+                </dd>
+            }
+        </dl>
+    </div>
+
+    @* Kartin altinda listeye donme ve (Bekliyor ise) duzenleme butonlari *@
+    <div class="card-footer d-flex gap-2">
+        <a asp-action="Index" class="btn btn-secondary">Listeye Dön</a>
+        @if (Model.Durum == RandevuDurumu.Bekliyor)
+        {
+            <a asp-action="Duzenle" asp-route-id="@Model.Id" class="btn btn-warning">Düzenle</a>
+        }
+    </div>
+</div>
