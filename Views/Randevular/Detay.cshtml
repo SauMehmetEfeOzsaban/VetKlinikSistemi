@@ -52,12 +52,27 @@
         </dl>
     </div>
 
-    @* Kartin altinda listeye donme ve (Bekliyor ise) duzenleme butonlari *@
-    <div class="card-footer d-flex gap-2">
+    @* Kartin altinda listeye donme, duzenleme ve Admin icin onay/red butonlari *@
+    <div class="card-footer d-flex flex-wrap gap-2">
         <a asp-action="Index" class="btn btn-secondary">Listeye Dön</a>
+
         @if (Model.Durum == RandevuDurumu.Bekliyor)
         {
             <a asp-action="Duzenle" asp-route-id="@Model.Id" class="btn btn-warning">Düzenle</a>
+        }
+
+        @* Admin, Bekliyor durumundaki randevuyu dogrudan detay ekranindan onaylayabilir veya reddedebilir *@
+        @if (User.IsInRole("Admin") && Model.Durum == RandevuDurumu.Bekliyor)
+        {
+            <form asp-action="Onayla" asp-route-id="@Model.Id" method="post" class="d-inline">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-success">Onayla</button>
+            </form>
+            <form asp-action="Reddet" asp-route-id="@Model.Id" method="post" class="d-inline"
+                  onsubmit="return confirm('Bu randevuyu reddetmek istediğinize emin misiniz?');">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-danger">Reddet</button>
+            </form>
         }
     </div>
 </div>

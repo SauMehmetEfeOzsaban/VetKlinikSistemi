@@ -1,0 +1,41 @@
+﻿@model VetKlinikSistemi.Models.ViewModels.MuayeneNotuViewModel
+
+@{
+    ViewData["Title"] = "Muayene Notu";
+}
+
+<div class="card shadow-sm">
+    <div class="card-header bg-dark text-white">
+        <h5 class="mb-0">Muayene Notu Girişi (Randevu #@Model.RandevuId)</h5>
+    </div>
+    <div class="card-body">
+        <div class="alert alert-light border mb-3">
+            <strong>Evcil Hayvan:</strong> @Model.EvcilHayvanAd |
+            <strong>Hizmet:</strong> @Model.HizmetAd |
+            <strong>Tarih:</strong> @Model.BaslangicTarihSaati.ToString("dd.MM.yyyy HH:mm")
+        </div>
+
+        <form asp-action="MuayeneNotu" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" asp-for="RandevuId" />
+            <input type="hidden" asp-for="EvcilHayvanAd" />
+            <input type="hidden" asp-for="HizmetAd" />
+            <input type="hidden" asp-for="BaslangicTarihSaati" />
+
+            <div class="mb-3">
+                <label asp-for="MuayeneNotu" class="form-label fw-bold"></label>
+                <textarea asp-for="MuayeneNotu" class="form-control" rows="5" placeholder="Muayene bulgularını, uygulanan tedaviyi ve önerileri yazınız..."></textarea>
+                <span asp-validation-for="MuayeneNotu" class="text-danger"></span>
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-success">Kaydet ve Randevuyu Tamamla</button>
+                <a asp-action="Index" class="btn btn-secondary">İptal</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

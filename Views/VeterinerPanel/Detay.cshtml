@@ -1,0 +1,110 @@
+﻿@model VetKlinikSistemi.Models.Entities.Randevu
+@using VetKlinikSistemi.Models.Entities
+
+@{
+    ViewData["Title"] = "Randevu ve Hasta Detayı";
+    var asiGecmisi = Model.EvcilHayvan?.AsiKayitlari?.OrderByDescending(a => a.YapildigiTarih).ToList() ?? new List<AsiKaydi>();
+    var muayeneGecmisi = Model.EvcilHayvan?.Randevular?
+        .Where(r => !string.IsNullOrWhiteSpace(r.MuayeneNotu))
+        .OrderByDescending(r => r.BaslangicTarihSaati)
+        .ToList() ?? new List<Randevu>();
+}
+
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Randevu Detayı (#@Model.Id)</h5>
+        <span class="badge bg-light text-dark">@Model.Durum</span>
+    </div>
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-3">Evcil Hayvan</dt>
+            <dd class="col-sm-9">@Model.EvcilHayvan?.Ad (@Model.EvcilHayvan?.Tur - @Model.EvcilHayvan?.Irk)</dd>
+
+            <dt class="col-sm-3">Hayvan Sahibi</dt>
+            <dd class="col-sm-9">@Model.EvcilHayvan?.Sahip?.Email</dd>
+
+            <dt class="col-sm-3">Hizmet</dt>
+            <dd class="col-sm-9">@Model.Hizmet?.Ad (@Model.SureDakika dk / @Model.Ucret.ToString("N2") TL)</dd>
+
+            <dt class="col-sm-3">Tarih / Saat</dt>
+            <dd class="col-sm-9">@Model.BaslangicTarihSaati.ToString("dd.MM.yyyy HH:mm") - @Model.BitisTarihSaati.ToString("HH:mm")</dd>
+
+            @if (!string.IsNullOrWhiteSpace(Model.MuayeneNotu))
+            {
+                <dt class="col-sm-3">Muayene Notu</dt>
+                <dd class="col-sm-9">
+                    <div class="p-3 bg-light border rounded">@Model.MuayeneNotu</div>
+                </dd>
+            }
+        </dl>
+    </div>
+    <div class="card-footer d-flex gap-2">
+        <a asp-action="Index" class="btn btn-secondary">Listeye Dön</a>
+        @if (Model.Durum == RandevuDurumu.Onaylandi || Model.Durum == RandevuDurumu.Tamamlandi)
+        {
+            <a asp-action="MuayeneNotu" asp-route-id="@Model.Id" class="btn btn-info text-white">
+                @(Model.Durum == RandevuDurumu.Tamamlandi ? "Muayene Notunu Düzenle" : "Muayene Notu Gir")
+            </a>
+        }
+    </div>
+</div>
+
+@* Hastanin Gecmis Asi Kayitlari *@
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-secondary text-white">
+        <h6 class="mb-0">@Model.EvcilHayvan?.Ad - Aşı Geçmişi</h6>
+    </div>
+    <div class="card-body">
+        @if (!asiGecmisi.Any())
+        {
+            <p class="text-muted mb-0">Bu evcil hayvana ait aşı kaydı bulunmuyor.</p>
+        }
+        else
+        {
+            <table class="table table-sm table-bordered mb-0">
+                <thead>
+                    <tr>
+                        <th>Aşı Adı</th>
+                        <th>Yapıldığı Tarih</th>
+                        <th>Sonraki Doz Tarihi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var asi in asiGecmisi)
+                    {
+                        <tr>
+                            <td>@asi.AsiAdi</td>
+                            <td>@asi.YapildigiTarih.ToString("dd.MM.yyyy")</td>
+                            <td>@(asi.SonrakiDozTarihi.HasValue ? asi.SonrakiDozTarihi.Value.ToString("dd.MM.yyyy") : "-")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>
+
+@* Hastanin Gecmis Muayene Notlari *@
+<div class="card shadow-sm">
+    <div class="card-header bg-secondary text-white">
+        <h6 class="mb-0">@Model.EvcilHayvan?.Ad - Geçmiş Muayene Notları</h6>
+    </div>
+    <div class="card-body">
+        @if (!muayeneGecmisi.Any())
+        {
+            <p class="text-muted mb-0">Henüz girilmiş muayene notu bulunmuyor.</p>
+        }
+        else
+        {
+            @foreach (var gecmis in muayeneGecmisi)
+            {
+                <div class="border rounded p-3 mb-2 bg-light">
+                    <div class="fw-bold small text-muted mb-1">
+                        @gecmis.BaslangicTarihSaati.ToString("dd.MM.yyyy HH:mm") — @gecmis.Hizmet?.Ad (@gecmis.Veteriner?.AdSoyad)
+                    </div>
+                    <div>@gecmis.MuayeneNotu</div>
+                </div>
+            }
+        }
+    </div>
+</div>

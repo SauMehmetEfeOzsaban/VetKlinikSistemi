@@ -15,7 +15,7 @@ namespace VetKlinikSistemi.Controllers
     [Authorize(Roles = "Uye,Admin")]
     public class RandevularController : Controller
     {
-        // Is kurallarini (cakisma kontrolu, kaydetme vb.) yapacak servis
+        // Is kurallarini (cakisma kontrolu, kaydetme, onay/red vb.) yapacak servis
         private readonly IRandevuServisi _randevuServisi;
         // Formdaki acilir listeleri (dropdown) doldurmak icin veritabani baglantisi
         private readonly UygulamaDbContext _context;
@@ -40,11 +40,15 @@ namespace VetKlinikSistemi.Controllers
         private bool AdminMi() => User.IsInRole("Admin");
 
         // Randevularin listelendigi ana sayfa (GET: /Randevular)
-        public async Task<IActionResult> Index()
+        // Istege bagli olarak durum filtresi (Bekliyor, Onaylandi vb.) alabilir
+        public async Task<IActionResult> Index(RandevuDurumu? durum = null)
         {
             // Uye ise sadece kendi hayvanlarinin randevularini, Admin ise hepsini getirir
             var randevular = await _randevuServisi.KullaniciRandevulariniGetirAsync(
-                GirisYapanKullaniciId(), AdminMi());
+                GirisYapanKullaniciId(), AdminMi(), durum);
+
+            // Ekranda hangi filtrenin secili oldugunu gostermek icin ViewBag'e atiyoruz
+            ViewBag.SeciliDurum = durum;
 
             // Gelen listeyi Index.cshtml sayfasina gonder
             return View(randevular);
@@ -221,6 +225,33 @@ namespace VetKlinikSistemi.Controllers
             else
                 TempData["Hata"] = sonuc.Mesaj;
 
+            return RedirectToAction(nameof(Index));
+        }
+
+        // Sadece Admin'in Bekliyor durumundaki bir randevuyu onaylamasi icin (POST)
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Onayla(int id)
+        {
+            var sonuc = await _randevuServisi.RandevuOnaylaAsync(
+                id, GirisYapanKullaniciId(), adminMi: true);
+
+            // Basariliysa yesil, degilse kirmizi uyari mesaji goster
+            TempData[sonuc.Basarili ? "Basari" : "Hata"] = sonuc.Mesaj;
+            return RedirectToAction(nameof(Index));
+        }
+
+        // Sadece Admin'in Bekliyor durumundaki bir randevuyu reddetmesi icin (POST)
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Reddet(int id)
+        {
+            var sonuc = await _randevuServisi.RandevuReddetAsync(
+                id, GirisYapanKullaniciId(), adminMi: true);
+
+            TempData[sonuc.Basarili ? "Basari" : "Hata"] = sonuc.Mesaj;
             return RedirectToAction(nameof(Index));
         }
 

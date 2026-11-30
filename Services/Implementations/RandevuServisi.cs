@@ -6,17 +6,20 @@ using VetKlinikSistemi.Services.Interfaces;
 
 namespace VetKlinikSistemi.Services.Implementations
 {
-    // Randevu motoru: bos saat hesaplama, sure dahil cakisma kontrolu ve CRUD islemleri
+    // Randevu ile ilgili tum is kurallari tek merkezde (bu serviste) toplanir.
+    // MVC sayfalari, REST API ve MCP araclari ayni kurallari kullansin diye bu yapiyi kurduk.
     public class RandevuServisi : IRandevuServisi
     {
         private readonly UygulamaDbContext _context;
 
+        // Veritabanina erismek icin UygulamaDbContext'i Dependency Injection ile aliyoruz
         public RandevuServisi(UygulamaDbContext context)
         {
             _context = context;
         }
 
-        // Secilen hizmet ve tarih icin tum uygun veteriner ve saat dilimlerini hesaplar
+        // Secilen hizmet ve tarih icin bos olan tum veterinerleri ve saat dilimlerini hesaplar.
+        // haricRandevuId: Randevu duzenlerken randevunun kendi eski saatiyle cakismamasi icin kullanilir.
         public async Task<List<UygunSaatSlotuViewModel>> UygunSaatleriGetirAsync(
             int hizmetId,
             DateOnly tarih,
@@ -24,11 +27,11 @@ namespace VetKlinikSistemi.Services.Implementations
         {
             var sonuc = new List<UygunSaatSlotuViewModel>();
 
-            // Gecmis bir gun secildiyse hic bos saat donme
+            // Bugunden onceki bir tarih secildiyse hic bos saat donmeye gerek yok
             if (tarih < DateOnly.FromDateTime(DateTime.Today))
                 return sonuc;
 
-            // Hizmeti ve bagli oldugu klinigi cek
+            // Secilen hizmeti ve bagli oldugu klinigi (acilis/kapanis saati icin) veritabanindan cekiyoruz
             var hizmet = await _context.Hizmetler
                 .Include(h => h.Klinik)
                 .FirstOrDefaultAsync(h => h.Id == hizmetId);
@@ -36,11 +39,12 @@ namespace VetKlinikSistemi.Services.Implementations
             if (hizmet == null || hizmet.Klinik == null)
                 return sonuc;
 
+            // Secilen tarihin haftanin hangi gunu oldugunu ve gunun baslangic/bitis sinirini buluyoruz
             var gun = tarih.DayOfWeek;
             var gunBaslangici = tarih.ToDateTime(TimeOnly.MinValue);
             var gunBitisi = gunBaslangici.AddDays(1);
 
-            // Bu hizmeti verebilen ve ayni klinikte calisan veterinerleri, o gunun musaitlikleriyle cek
+            // Ayni klinikte calisan ve bu hizmeti verebilen veterinerleri, musaitlik saatleriyle birlikte getiriyoruz
             var veterinerler = await _context.Veterinerler
                 .Include(v => v.Musaitlikler)
                 .Where(v => v.KlinikId == hizmet.KlinikId &&
@@ -53,7 +57,8 @@ namespace VetKlinikSistemi.Services.Implementations
 
             var veterinerIdleri = veterinerler.Select(v => v.Id).ToList();
 
-            // O gun icindeki aktif randevulari cek (IptalEdildi ve Reddedildi olanlar saati mesgul etmez)
+            // O gun icindeki aktif randevulari cekiyoruz.
+            // IptalEdildi ve Reddedildi olan randevular saati bos biraktigi icin dahil edilmez.
             var aktifRandevular = await _context.Randevular
                 .Where(r => veterinerIdleri.Contains(r.VeterinerId) &&
                             r.BaslangicTarihSaati >= gunBaslangici &&
@@ -63,25 +68,27 @@ namespace VetKlinikSistemi.Services.Implementations
                             (!haricRandevuId.HasValue || r.Id != haricRandevuId.Value))
                 .ToListAsync();
 
-            // Slotlari kac dakikalik adimlarla tarayacagimiz (hizmet kisa ise 15 dk, degilse 30 dk)
+            // Saat dilimlerini kacar dakika arayla tarayacagimiz (kisa hizmetlerde 15 dk, digerlerinde 30 dk)
             int adimDakika = hizmet.SureDakika < 30 ? 15 : 30;
             var simdi = DateTime.Now;
 
+            // Her uygun veteriner icin tek tek bos saatleri hesapliyoruz
             foreach (var vet in veterinerler)
             {
-                // Veterinerin o gunku calisma araliklarini al
+                // Veterinerin sadece secilen gundeki calisma saatlerini al
                 var gunlukMusaitlikler = vet.Musaitlikler
                     .Where(m => m.Gun == gun)
                     .OrderBy(m => m.BaslangicSaati)
                     .ToList();
 
+                // Sadece bu veterinere ait o gunku mevcut randevulari ayir
                 var vetRandevulari = aktifRandevular
                     .Where(r => r.VeterinerId == vet.Id)
                     .ToList();
 
                 foreach (var musaitlik in gunlukMusaitlikler)
                 {
-                    // Hem klinigin hem veterinerin acik oldugu ortak zaman araligini bul
+                    // Hem klinigin acik oldugu hem veterinerin musait oldugu ortak baslangic ve bitis saatini bul
                     var baslangic = musaitlik.BaslangicSaati > hizmet.Klinik.AcilisSaati
                         ? musaitlik.BaslangicSaati
                         : hizmet.Klinik.AcilisSaati;
@@ -92,20 +99,22 @@ namespace VetKlinikSistemi.Services.Implementations
 
                     var mevcutSaat = baslangic;
 
-                    // Hizmetin suresi eklendiginde bitis saatini asmiyorsa kontrol et
+                    // Hizmetin suresi eklendiginde calisma bitis saatini asmadigi surece slotlari kontrol et
                     while (mevcutSaat.Add(TimeSpan.FromMinutes(hizmet.SureDakika)) <= bitis)
                     {
                         var slotBaslangic = tarih.ToDateTime(TimeOnly.FromTimeSpan(mevcutSaat));
                         var slotBitis = slotBaslangic.AddMinutes(hizmet.SureDakika);
 
-                        // Bugun secildiyse gecmis saatleri atla
+                        // Bugun secildiyse su andan onceki saatleri listeye ekleme
                         if (slotBaslangic > simdi)
                         {
-                            // Cakisma formulu: YeniBaslangic < MevcutBitis VE YeniBitis > MevcutBaslangic
+                            // Iki zaman araliginin cakisma formulu:
+                            // YeniBaslangic < MevcutBitis VE YeniBitis > MevcutBaslangic
                             bool cakisiyorMu = vetRandevulari.Any(r =>
                                 slotBaslangic < r.BitisTarihSaati &&
                                 slotBitis > r.BaslangicTarihSaati);
 
+                            // Cakisma yoksa bu saat dilimini uygun listeye ekle
                             if (!cakisiyorMu)
                             {
                                 sonuc.Add(new UygunSaatSlotuViewModel
@@ -119,18 +128,20 @@ namespace VetKlinikSistemi.Services.Implementations
                             }
                         }
 
+                        // Bir sonraki saat adimina gec
                         mevcutSaat = mevcutSaat.Add(TimeSpan.FromMinutes(adimDakika));
                     }
                 }
             }
 
+            // Sonuclari saate ve veteriner adina gore sirali dondur
             return sonuc
                 .OrderBy(s => s.BaslangicSaati)
                 .ThenBy(s => s.VeterinerAdSoyad)
                 .ToList();
         }
 
-        // Yeni randevu olusturur ve tum is kurallarini sunucu tarafinda dogrular
+        // Yeni randevu olusturur; tum kurallari ve cakismalari sunucu tarafinda tekrar kontrol eder
         public async Task<(bool Basarili, string Mesaj, Randevu? Randevu)> RandevuOlusturAsync(
             string kullaniciId,
             bool adminMi,
@@ -139,13 +150,14 @@ namespace VetKlinikSistemi.Services.Implementations
             int veterinerId,
             DateTime baslangicTarihSaati)
         {
-            // Ortak dogrulama ve cakisma kontrolunu calistir
+            // Ortak is kurallarini ve cakisma kontrolunu calistiriyoruz
             var kontrol = await RandevuKurallariniKontrolEtAsync(
                 kullaniciId, adminMi, evcilHayvanId, hizmetId, veterinerId, baslangicTarihSaati, null);
 
             if (!kontrol.Basarili || kontrol.Hizmet == null)
                 return (false, kontrol.Mesaj, null);
 
+            // Yeni randevu nesnesini olusturuyoruz (ilk durum her zaman Bekliyor olur)
             var yeniRandevu = new Randevu
             {
                 EvcilHayvanId = evcilHayvanId,
@@ -154,7 +166,7 @@ namespace VetKlinikSistemi.Services.Implementations
                 KlinikId = kontrol.Hizmet.KlinikId,
                 BaslangicTarihSaati = baslangicTarihSaati,
                 BitisTarihSaati = baslangicTarihSaati.AddMinutes(kontrol.Hizmet.SureDakika),
-                // Hizmet fiyati veya suresi ileride degisse bile randevu anindaki degeri sabitliyoruz
+                // Hizmet fiyati/suresi ileride degisse bile randevu anindaki degeri koruyoruz
                 SureDakika = kontrol.Hizmet.SureDakika,
                 Ucret = kontrol.Hizmet.Ucret,
                 Durum = RandevuDurumu.Bekliyor,
@@ -167,7 +179,7 @@ namespace VetKlinikSistemi.Services.Implementations
             return (true, "Randevunuz başarıyla oluşturuldu. Onay bekleniyor.", yeniRandevu);
         }
 
-        // Bekliyor durumundaki bir randevuyu gunceller
+        // Sadece "Bekliyor" durumundaki bir randevuyu gunceller (IDOR korumali)
         public async Task<(bool Basarili, string Mesaj)> RandevuGuncelleAsync(
             string kullaniciId,
             bool adminMi,
@@ -184,7 +196,7 @@ namespace VetKlinikSistemi.Services.Implementations
             if (randevu == null)
                 return (false, "Güncellenecek randevu bulunamadı.");
 
-            // IDOR korumasi: Uye sadece kendi hayvanina ait randevuyu guncelleyebilir
+            // IDOR korumasi: Admin degilse sadece kendi hayvaninin randevusunu degistirebilir
             if (!adminMi && randevu.EvcilHayvan?.SahipId != kullaniciId)
                 return (false, "Bu randevuyu güncelleme yetkiniz yok.");
 
@@ -199,6 +211,7 @@ namespace VetKlinikSistemi.Services.Implementations
             if (!kontrol.Basarili || kontrol.Hizmet == null)
                 return (false, kontrol.Mesaj);
 
+            // Yeni bilgileri randevu kaydina yazip veritabanini guncelliyoruz
             randevu.EvcilHayvanId = evcilHayvanId;
             randevu.VeterinerId = veterinerId;
             randevu.HizmetId = hizmetId;
@@ -212,8 +225,12 @@ namespace VetKlinikSistemi.Services.Implementations
             return (true, "Randevunuz başarıyla güncellendi.");
         }
 
-        // Kullanicinin (veya Admin'in) randevularini en yeniden eskiye listeler
-        public async Task<List<Randevu>> KullaniciRandevulariniGetirAsync(string kullaniciId, bool adminMi)
+        // Admin ise tum randevulari, Uye ise sadece kendi hayvanlarinin randevularini listeler.
+        // Istege bagli olarak durumFiltresi ile (Bekliyor, Onaylandi vb.) suzme yapilabilir.
+        public async Task<List<Randevu>> KullaniciRandevulariniGetirAsync(
+            string kullaniciId,
+            bool adminMi,
+            RandevuDurumu? durumFiltresi = null)
         {
             var sorgu = _context.Randevular
                 .Include(r => r.EvcilHayvan)
@@ -223,9 +240,16 @@ namespace VetKlinikSistemi.Services.Implementations
                 .Include(r => r.Klinik)
                 .AsQueryable();
 
+            // Admin degilse sadece kendi hayvanlarina ait kayitlari gorebilir
             if (!adminMi)
             {
                 sorgu = sorgu.Where(r => r.EvcilHayvan != null && r.EvcilHayvan.SahipId == kullaniciId);
+            }
+
+            // Durum filtresi secildiyse sorguya ekle
+            if (durumFiltresi.HasValue)
+            {
+                sorgu = sorgu.Where(r => r.Durum == durumFiltresi.Value);
             }
 
             return await sorgu
@@ -233,7 +257,7 @@ namespace VetKlinikSistemi.Services.Implementations
                 .ToListAsync();
         }
 
-        // Tek randevu detayini yetki kontroluyle getirir
+        // Tek bir randevunun detayini getirir (IDOR korumali)
         public async Task<Randevu?> DetayGetirAsync(int randevuId, string kullaniciId, bool adminMi)
         {
             var randevu = await _context.Randevular
@@ -247,14 +271,14 @@ namespace VetKlinikSistemi.Services.Implementations
             if (randevu == null)
                 return null;
 
-            // IDOR korumasi: Baskasinin randevusunu gormeyi engelle
+            // IDOR korumasi: Uye adres cubugundan id degistirerek baskasinin randevusunu goremez
             if (!adminMi && randevu.EvcilHayvan?.SahipId != kullaniciId)
                 return null;
 
             return randevu;
         }
 
-        // Randevuyu iptal durumuna ceker
+        // Randevuyu iptal durumuna ceker (veritabanindan silmeden gecmiste saklar)
         public async Task<(bool Basarili, string Mesaj)> RandevuIptalEtAsync(int randevuId, string kullaniciId, bool adminMi)
         {
             var randevu = await _context.Randevular
@@ -264,6 +288,7 @@ namespace VetKlinikSistemi.Services.Implementations
             if (randevu == null)
                 return (false, "Randevu bulunamadı.");
 
+            // IDOR korumasi
             if (!adminMi && randevu.EvcilHayvan?.SahipId != kullaniciId)
                 return (false, "Bu randevuyu iptal etme yetkiniz yok.");
 
@@ -279,7 +304,7 @@ namespace VetKlinikSistemi.Services.Implementations
             return (true, "Randevu iptal edildi.");
         }
 
-        // Randevuyu veritabanindan tamamen siler
+        // Randevu kaydini veritabanindan tamamen siler
         public async Task<(bool Basarili, string Mesaj)> RandevuSilAsync(int randevuId, string kullaniciId, bool adminMi)
         {
             var randevu = await _context.Randevular
@@ -289,9 +314,11 @@ namespace VetKlinikSistemi.Services.Implementations
             if (randevu == null)
                 return (false, "Silinecek randevu bulunamadı.");
 
+            // IDOR korumasi
             if (!adminMi && randevu.EvcilHayvan?.SahipId != kullaniciId)
                 return (false, "Bu randevuyu silme yetkiniz yok.");
 
+            // Normal uye onaylanmis veya tamamlanmis randevuyu silemesin
             if (!adminMi && (randevu.Durum == RandevuDurumu.Onaylandi || randevu.Durum == RandevuDurumu.Tamamlandi))
                 return (false, "Onaylanmış veya tamamlanmış randevular silinemez.");
 
@@ -301,7 +328,141 @@ namespace VetKlinikSistemi.Services.Implementations
             return (true, "Randevu kaydı silindi.");
         }
 
-        // Olusturma ve guncellemede ortak kullanilan tum is kurallari burada kontrol edilir
+        // Giris yapan veteriner hekimin sadece kendi randevularini listeler
+        public async Task<List<Randevu>> VeterinerRandevulariniGetirAsync(
+            string veterinerKullaniciId,
+            RandevuDurumu? durumFiltresi = null)
+        {
+            var sorgu = _context.Randevular
+                .Include(r => r.EvcilHayvan)
+                    .ThenInclude(e => e!.Sahip)
+                .Include(r => r.Veteriner)
+                .Include(r => r.Hizmet)
+                .Include(r => r.Klinik)
+                // Sadece oturum acan veterinerin KullaniciId'si ile eslesen randevulari getir
+                .Where(r => r.Veteriner != null && r.Veteriner.KullaniciId == veterinerKullaniciId);
+
+            if (durumFiltresi.HasValue)
+            {
+                sorgu = sorgu.Where(r => r.Durum == durumFiltresi.Value);
+            }
+
+            return await sorgu
+                .OrderByDescending(r => r.BaslangicTarihSaati)
+                .ToListAsync();
+        }
+
+        // Veterinerin kendi randevusunun detayini ve hastanin tum asi/muayene gecmisini getirir
+        public async Task<Randevu?> VeterinerRandevuDetayGetirAsync(int randevuId, string veterinerKullaniciId)
+        {
+            var randevu = await _context.Randevular
+                .Include(r => r.Veteriner)
+                .Include(r => r.Hizmet)
+                .Include(r => r.Klinik)
+                .Include(r => r.EvcilHayvan)
+                    .ThenInclude(e => e!.Sahip)
+                // Hastanin gecmis asilarini da ekranda gostermek icin dahil ediyoruz
+                .Include(r => r.EvcilHayvan)
+                    .ThenInclude(e => e!.AsiKayitlari)
+                // Hastanin onceki randevu ve muayene notlarini gostermek icin dahil ediyoruz
+                .Include(r => r.EvcilHayvan)
+                    .ThenInclude(e => e!.Randevular)
+                        .ThenInclude(gecmis => gecmis.Hizmet)
+                .Include(r => r.EvcilHayvan)
+                    .ThenInclude(e => e!.Randevular)
+                        .ThenInclude(gecmis => gecmis.Veteriner)
+                .FirstOrDefaultAsync(r => r.Id == randevuId);
+
+            if (randevu == null)
+                return null;
+
+            // Veteriner seviyesi IDOR korumasi: Baska bir hekimin randevusunu goremez
+            if (randevu.Veteriner?.KullaniciId != veterinerKullaniciId)
+                return null;
+
+            return randevu;
+        }
+
+        // Bekliyor durumundaki randevuyu Admin veya ilgili Veteriner onaylar
+        public async Task<(bool Basarili, string Mesaj)> RandevuOnaylaAsync(int randevuId, string kullaniciId, bool adminMi)
+        {
+            var randevu = await _context.Randevular
+                .Include(r => r.Veteriner)
+                .FirstOrDefaultAsync(r => r.Id == randevuId);
+
+            if (randevu == null)
+                return (false, "Onaylanacak randevu bulunamadı.");
+
+            // Yetki ve IDOR kontrolu: Admin degilse sadece kendi randevusunu onaylayabilir
+            if (!adminMi && randevu.Veteriner?.KullaniciId != kullaniciId)
+                return (false, "Bu randevuyu onaylama yetkiniz yok.");
+
+            // Sadece Bekliyor durumundaki randevu onaylanabilir
+            if (randevu.Durum != RandevuDurumu.Bekliyor)
+                return (false, "Sadece 'Bekliyor' durumundaki randevular onaylanabilir.");
+
+            randevu.Durum = RandevuDurumu.Onaylandi;
+            await _context.SaveChangesAsync();
+
+            return (true, "Randevu başarıyla onaylandı.");
+        }
+
+        // Bekliyor durumundaki randevuyu Admin veya ilgili Veteriner reddeder
+        public async Task<(bool Basarili, string Mesaj)> RandevuReddetAsync(int randevuId, string kullaniciId, bool adminMi)
+        {
+            var randevu = await _context.Randevular
+                .Include(r => r.Veteriner)
+                .FirstOrDefaultAsync(r => r.Id == randevuId);
+
+            if (randevu == null)
+                return (false, "Reddedilecek randevu bulunamadı.");
+
+            // Yetki ve IDOR kontrolu: Admin degilse sadece kendi randevusunu reddedebilir
+            if (!adminMi && randevu.Veteriner?.KullaniciId != kullaniciId)
+                return (false, "Bu randevuyu reddetme yetkiniz yok.");
+
+            // Sadece Bekliyor durumundaki randevu reddedilebilir
+            if (randevu.Durum != RandevuDurumu.Bekliyor)
+                return (false, "Sadece 'Bekliyor' durumundaki randevular reddedilebilir.");
+
+            randevu.Durum = RandevuDurumu.Reddedildi;
+            await _context.SaveChangesAsync();
+
+            return (true, "Randevu reddedildi.");
+        }
+
+        // Onaylanmis (veya daha once tamamlanmis) randevuya muayene notu kaydeder ve durumu Tamamlandi yapar
+        public async Task<(bool Basarili, string Mesaj)> MuayeneNotuKaydetAsync(
+            int randevuId,
+            string veterinerKullaniciId,
+            string muayeneNotu)
+        {
+            if (string.IsNullOrWhiteSpace(muayeneNotu))
+                return (false, "Muayene notu boş bırakılamaz.");
+
+            var randevu = await _context.Randevular
+                .Include(r => r.Veteriner)
+                .FirstOrDefaultAsync(r => r.Id == randevuId);
+
+            if (randevu == null)
+                return (false, "Randevu bulunamadı.");
+
+            // Veteriner seviyesi IDOR korumasi: Baska hekimin randevusuna not giremez
+            if (randevu.Veteriner?.KullaniciId != veterinerKullaniciId)
+                return (false, "Bu randevuya muayene notu girme yetkiniz yok.");
+
+            // Bekleyen, reddedilen veya iptal edilen randevuya muayene notu girilmesini engelliyoruz
+            if (randevu.Durum != RandevuDurumu.Onaylandi && randevu.Durum != RandevuDurumu.Tamamlandi)
+                return (false, "Muayene notu sadece onaylanmış veya tamamlanmış randevulara girilebilir.");
+
+            randevu.MuayeneNotu = muayeneNotu.Trim();
+            randevu.Durum = RandevuDurumu.Tamamlandi;
+            await _context.SaveChangesAsync();
+
+            return (true, "Muayene notu kaydedildi ve randevu tamamlandı olarak işaretlendi.");
+        }
+
+        // Olusturma ve guncellemede kod tekrari yapmamak icin tum kurallar burada tek yerde kontrol edilir
         private async Task<(bool Basarili, string Mesaj, Hizmet? Hizmet)> RandevuKurallariniKontrolEtAsync(
             string kullaniciId,
             bool adminMi,
@@ -311,11 +472,11 @@ namespace VetKlinikSistemi.Services.Implementations
             DateTime baslangicTarihSaati,
             int? haricRandevuId)
         {
-            // 1. Gecmis tarih kontrolu
+            // 1. Gecmis tarih ve saate randevu alinmasini engelle
             if (baslangicTarihSaati <= DateTime.Now)
                 return (false, "Geçmiş bir tarih veya saate randevu alınamaz.", null);
 
-            // 2. Evcil hayvan var mi ve kullaniciya mi ait? (IDOR korumasi)
+            // 2. Evcil hayvan veritabaninda var mi ve bu kullaniciya mi ait? (IDOR korumasi)
             var hayvan = await _context.EvcilHayvanlar.FirstOrDefaultAsync(e => e.Id == evcilHayvanId);
             if (hayvan == null)
                 return (false, "Seçilen evcil hayvan bulunamadı.", null);
@@ -323,7 +484,7 @@ namespace VetKlinikSistemi.Services.Implementations
             if (!adminMi && hayvan.SahipId != kullaniciId)
                 return (false, "Sadece kendi evcil hayvanlarınız için randevu alabilirsiniz.", null);
 
-            // 3. Hizmet ve klinik kontrolu
+            // 3. Secilen hizmet ve bagli oldugu klinik gecerli mi?
             var hizmet = await _context.Hizmetler
                 .Include(h => h.Klinik)
                 .FirstOrDefaultAsync(h => h.Id == hizmetId);
@@ -331,7 +492,7 @@ namespace VetKlinikSistemi.Services.Implementations
             if (hizmet == null || hizmet.Klinik == null)
                 return (false, "Seçilen hizmet bulunamadı.", null);
 
-            // 4. Veteriner kontrolu (ayni klinikte mi ve bu hizmeti veriyor mu?)
+            // 4. Secilen veteriner bu klinikte mi calisiyor ve bu hizmeti verebiliyor mu?
             var veteriner = await _context.Veterinerler
                 .Include(v => v.VeterinerHizmetler)
                 .Include(v => v.Musaitlikler)
@@ -346,20 +507,21 @@ namespace VetKlinikSistemi.Services.Implementations
             if (!veteriner.VeterinerHizmetler.Any(vh => vh.HizmetId == hizmetId))
                 return (false, "Seçilen veteriner hekim bu hizmeti vermemektedir.", null);
 
+            // Hizmet suresini ekleyerek randevunun bitis saatini hesapliyoruz
             var bitisTarihSaati = baslangicTarihSaati.AddMinutes(hizmet.SureDakika);
 
-            // Randevu ertesi gune tasmasin
+            // Randevu gece yarisini asip ertesi gune tasmasin
             if (baslangicTarihSaati.Date != bitisTarihSaati.Date)
                 return (false, "Randevu aynı gün içinde tamamlanmalıdır.", null);
 
             var baslangicSaati = baslangicTarihSaati.TimeOfDay;
             var bitisSaati = bitisTarihSaati.TimeOfDay;
 
-            // 5. Klinik calisma saatleri kontrolu
+            // 5. Secilen saat araligi klinigin acilis-kapanis saatleri icinde mi?
             if (baslangicSaati < hizmet.Klinik.AcilisSaati || bitisSaati > hizmet.Klinik.KapanisSaati)
                 return (false, $"Seçilen saat kliniğin çalışma saatleri ({hizmet.Klinik.AcilisSaati:hh\\:mm} - {hizmet.Klinik.KapanisSaati:hh\\:mm}) dışındadır.", null);
 
-            // 6. Veterinerin o gunku musaitlik saatleri kontrolu
+            // 6. Veteriner hekim o gun ve saat araliginda musait mi?
             var gun = baslangicTarihSaati.DayOfWeek;
             bool musaitMi = veteriner.Musaitlikler.Any(m =>
                 m.Gun == gun &&
@@ -369,7 +531,7 @@ namespace VetKlinikSistemi.Services.Implementations
             if (!musaitMi)
                 return (false, "Seçilen veteriner hekim bu gün ve saat aralığında müsait değildir.", null);
 
-            // 7. Veteriner icin sure dahil cakisma kontrolu
+            // 7. Veteriner icin hizmet suresi dahil cakisma kontrolu
             bool veterinerCakisiyorMu = await _context.Randevular.AnyAsync(r =>
                 r.VeterinerId == veterinerId &&
                 r.Durum != RandevuDurumu.IptalEdildi &&
@@ -381,7 +543,7 @@ namespace VetKlinikSistemi.Services.Implementations
             if (veterinerCakisiyorMu)
                 return (false, "Seçilen veteriner hekimin bu saat aralığında başka bir randevusu bulunmaktadır.", null);
 
-            // 8. Ayni evcil hayvan icin ayni saatte baska randevu olmasin
+            // 8. Ayni evcil hayvan icin ayni saatte baska bir aktif randevu olmasin
             bool hayvanCakisiyorMu = await _context.Randevular.AnyAsync(r =>
                 r.EvcilHayvanId == evcilHayvanId &&
                 r.Durum != RandevuDurumu.IptalEdildi &&

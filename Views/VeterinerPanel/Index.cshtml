@@ -1,0 +1,87 @@
+﻿@model List<VetKlinikSistemi.Models.Entities.Randevu>
+@using VetKlinikSistemi.Models.Entities
+
+@{
+    ViewData["Title"] = "Veteriner Paneli - Randevularım";
+    var seciliDurum = ViewBag.SeciliDurum as RandevuDurumu?;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="mb-0">Veteriner Paneli - Randevularım</h2>
+</div>
+
+@* Durum filtreleme butonlari *@
+<div class="mb-3 d-flex flex-wrap gap-2">
+    <a asp-action="Index" class="btn btn-sm @(seciliDurum == null ? "btn-dark" : "btn-outline-dark")">Tümü</a>
+    <a asp-action="Index" asp-route-durum="@RandevuDurumu.Bekliyor" class="btn btn-sm @(seciliDurum == RandevuDurumu.Bekliyor ? "btn-warning" : "btn-outline-warning")">Bekliyor</a>
+    <a asp-action="Index" asp-route-durum="@RandevuDurumu.Onaylandi" class="btn btn-sm @(seciliDurum == RandevuDurumu.Onaylandi ? "btn-primary" : "btn-outline-primary")">Onaylandı</a>
+    <a asp-action="Index" asp-route-durum="@RandevuDurumu.Tamamlandi" class="btn btn-sm @(seciliDurum == RandevuDurumu.Tamamlandi ? "btn-success" : "btn-outline-success")">Tamamlandı</a>
+    <a asp-action="Index" asp-route-durum="@RandevuDurumu.Reddedildi" class="btn btn-sm @(seciliDurum == RandevuDurumu.Reddedildi ? "btn-danger" : "btn-outline-danger")">Reddedildi</a>
+</div>
+
+@if (!Model.Any())
+{
+    <div class="alert alert-info">Bu kritere uygun randevu bulunamadı.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle">
+            <thead class="table-dark">
+                <tr>
+                    <th>Tarih / Saat</th>
+                    <th>Evcil Hayvan</th>
+                    <th>Sahibi</th>
+                    <th>Hizmet</th>
+                    <th>Durum</th>
+                    <th style="width: 280px;">İşlemler</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model)
+                {
+                    var rozetSinifi = item.Durum switch
+                    {
+                        RandevuDurumu.Bekliyor => "bg-warning text-dark",
+                        RandevuDurumu.Onaylandi => "bg-primary",
+                        RandevuDurumu.Tamamlandi => "bg-success",
+                        RandevuDurumu.Reddedildi => "bg-danger",
+                        _ => "bg-secondary"
+                    };
+
+                    <tr>
+                        <td>@item.BaslangicTarihSaati.ToString("dd.MM.yyyy HH:mm") - @item.BitisTarihSaati.ToString("HH:mm")</td>
+                        <td>@item.EvcilHayvan?.Ad (@item.EvcilHayvan?.Tur)</td>
+                        <td>@item.EvcilHayvan?.Sahip?.Email</td>
+                        <td>@item.Hizmet?.Ad (@item.SureDakika dk)</td>
+                        <td><span class="badge @rozetSinifi">@item.Durum</span></td>
+                        <td>
+                            <div class="d-flex flex-wrap gap-1">
+                                <a asp-action="Detay" asp-route-id="@item.Id" class="btn btn-sm btn-outline-secondary">Detay</a>
+
+                                @if (item.Durum == RandevuDurumu.Bekliyor)
+                                {
+                                    <form asp-action="Onayla" asp-route-id="@item.Id" method="post" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-sm btn-success">Onayla</button>
+                                    </form>
+                                    <form asp-action="Reddet" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('Bu randevuyu reddetmek istediğinize emin misiniz?');">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-sm btn-danger">Reddet</button>
+                                    </form>
+                                }
+
+                                @if (item.Durum == RandevuDurumu.Onaylandi || item.Durum == RandevuDurumu.Tamamlandi)
+                                {
+                                    <a asp-action="MuayeneNotu" asp-route-id="@item.Id" class="btn btn-sm btn-info text-white">
+                                        @(item.Durum == RandevuDurumu.Tamamlandi ? "Notu Düzenle" : "Muayene Notu Gir")
+                                    </a>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

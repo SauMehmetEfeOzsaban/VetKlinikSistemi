@@ -30,7 +30,7 @@ namespace VetKlinikSistemi.Services.Interfaces
             DateTime baslangicTarihSaati);
 
         // Admin ise tum randevulari, uye ise sadece kendi hayvanlarinin randevularini getirir
-        Task<List<Randevu>> KullaniciRandevulariniGetirAsync(string kullaniciId, bool adminMi);
+        Task<List<Randevu>> KullaniciRandevulariniGetirAsync(string kullaniciId, bool adminMi, RandevuDurumu? durumFiltresi = null);
 
         // Tek bir randevunun detayini yetki kontrolu (IDOR) yaparak getirir
         Task<Randevu?> DetayGetirAsync(int randevuId, string kullaniciId, bool adminMi);
@@ -40,5 +40,22 @@ namespace VetKlinikSistemi.Services.Interfaces
 
         // Randevuyu veritabanindan siler (IDOR korumali)
         Task<(bool Basarili, string Mesaj)> RandevuSilAsync(int randevuId, string kullaniciId, bool adminMi);
+
+        
+
+        // Giris yapan veterinerin sadece kendi randevularini (istege bagli durum filtresiyle) getirir
+        Task<List<Randevu>> VeterinerRandevulariniGetirAsync(string veterinerKullaniciId, RandevuDurumu? durumFiltresi = null);
+
+        // Veterinerin kendi randevusunun detayini ve hastanin asi/muayene gecmisini getirir (IDOR korumali)
+        Task<Randevu?> VeterinerRandevuDetayGetirAsync(int randevuId, string veterinerKullaniciId);
+
+        // Bekliyor durumundaki randevuyu Admin veya ilgili Veteriner onaylar
+        Task<(bool Basarili, string Mesaj)> RandevuOnaylaAsync(int randevuId, string kullaniciId, bool adminMi);
+
+        // Bekliyor durumundaki randevuyu Admin veya ilgili Veteriner reddeder
+        Task<(bool Basarili, string Mesaj)> RandevuReddetAsync(int randevuId, string kullaniciId, bool adminMi);
+
+        // Onaylanmis randevuyu Tamamlandi yapar ve muayene notunu kaydeder/gunceller (sadece ilgili veteriner)
+        Task<(bool Basarili, string Mesaj)> MuayeneNotuKaydetAsync(int randevuId, string veterinerKullaniciId, string muayeneNotu);
     }
 }
