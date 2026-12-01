@@ -38,15 +38,17 @@
                                 <a class="nav-link" asp-controller="Veterinerler" asp-action="Index">Veterinerler</a>
                             </li>
                             <li class="nav-item">
+                                <a class="nav-link" asp-controller="EvcilHayvanlar" asp-action="Index">Evcil Hayvanlar</a>
+                            </li>
+                            <li class="nav-item">
                                 <a class="nav-link" asp-controller="AsiKayitlari" asp-action="Index">Aşı Kayıtları</a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link" asp-controller="Randevular" asp-action="Index">Randevular</a>
                             </li>
-
                             <li class="nav-item">
-    <a class="nav-link" asp-controller="EvcilHayvanlar" asp-action="Index">Evcil Hayvanlar</a>
-</li>
+                                <a class="nav-link text-info" asp-controller="Admin" asp-action="Raporlar">Raporlar</a>
+                            </li>
                         }
 
                         @if (User.IsInRole("Veteriner"))
@@ -54,7 +56,6 @@
                             <li class="nav-item">
                                 <a class="nav-link text-info" asp-controller="VeterinerPanel" asp-action="Index">Veteriner Paneli</a>
                             </li>
-
                             <li class="nav-item">
                                 <a class="nav-link" asp-controller="AsiKayitlari" asp-action="Index">Aşı Kayıtları</a>
                             </li>

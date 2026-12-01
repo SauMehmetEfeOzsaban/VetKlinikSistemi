@@ -17,6 +17,8 @@ builder.Services.AddScoped<IVeterinerServisi, VeterinerServisi>();
 builder.Services.AddScoped<IEvcilHayvanServisi, EvcilHayvanServisi>();
 builder.Services.AddScoped<IAsiKaydiServisi, AsiKaydiServisi>();
 builder.Services.AddScoped<IRandevuServisi, RandevuServisi>();
+builder.Services.AddScoped<IRaporServisi, RaporServisi>();
+
 // Veritabani baglantisi (User Secrets uzerinden okunur)
 builder.Services.AddDbContext<UygulamaDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
@@ -37,11 +39,36 @@ builder.Services.AddIdentity<Kullanici, IdentityRole>(options =>
 .AddDefaultTokenProviders();
 
 // Giris yapilmadiginda veya yetki yetmediginde yonlendirilecek sayfalar
+// API isteklerinde HTML sayfasina yonlendirmek yerine dogru HTTP kodlari (401/403) donulur
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/Hesap/GirisYap";
     options.LogoutPath = "/Hesap/CikisYap";
     options.AccessDeniedPath = "/Hesap/YetkisizErisim";
+
+    options.Events.OnRedirectToLogin = context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return Task.CompletedTask;
+        }
+
+        context.Response.Redirect(context.RedirectUri);
+        return Task.CompletedTask;
+    };
+
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        }
+
+        context.Response.Redirect(context.RedirectUri);
+        return Task.CompletedTask;
+    };
 });
 
 var app = builder.Build();

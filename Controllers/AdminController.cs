@@ -38,5 +38,11 @@ namespace VetKlinikSistemi.Controllers
 
             return View(model);
         }
+
+        // Raporlama sayfasi: verileri istemci tarafinda REST API (/api/raporlar/hizmet-ciro) uzerinden ceker
+        public IActionResult Raporlar()
+        {
+            return View();
+        }
     }
 }
