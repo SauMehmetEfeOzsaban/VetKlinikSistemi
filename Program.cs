@@ -1,3 +1,4 @@
+using VetKlinikSistemi.Mcp;
 using VetKlinikSistemi.Services.Interfaces;
 using VetKlinikSistemi.Services.Implementations;
 using Microsoft.AspNetCore.Identity;
@@ -9,6 +10,26 @@ var builder = WebApplication.CreateBuilder(args);
 
 // MVC servisleri
 builder.Services.AddControllersWithViews();
+
+// MCP araclarinin aktif kullanici kimligine erisebilmesi icin HttpContextAccessor kaydi
+builder.Services.AddHttpContextAccessor();
+
+// MCP Inspector gibi tarayici tabanli istemcilerin /mcp ucuna baglanabilmesi icin CORS ayari
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("McpInspectorPolitikasi", policy =>
+    {
+        policy.AllowAnyOrigin()
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .WithExposedHeaders("Mcp-Session-Id");
+    });
+});
+
+// Resmi MCP sunucusu kaydi (HTTP tasima katmani ve bu projedeki MCP araclari)
+builder.Services.AddMcpServer()
+    .WithHttpTransport()
+    .WithToolsFromAssembly();
 
 // Ortak servis katmani kayitlari (MVC, REST API ve MCP bunlari kullanacak)
 builder.Services.AddScoped<IKlinikServisi, KlinikServisi>();
@@ -87,10 +108,23 @@ app.UseStaticFiles();
 
 app.UseRouting();
 
+// MCP Inspector tarayici istekleri icin CORS politikasini devreye al
+app.UseCors("McpInspectorPolitikasi");
+
+
+
 // Kimlik dogrulama (Authentication) mutlaka yetkilendirmeden (Authorization) once gelmeli
 app.UseAuthentication();
+
+// /mcp isteklerinde Authorization: Bearer <McpApiToken> kontrolu yapar
+app.UseMiddleware<McpYetkilendirmeMiddleware>();
+
 app.UseAuthorization();
 
+
+
+// MCP sunucusu uc noktasi
+app.MapMcp("/mcp");
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
