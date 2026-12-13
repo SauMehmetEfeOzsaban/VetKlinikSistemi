@@ -27,11 +27,11 @@ namespace VetKlinikSistemi.Models.Entities
         [Display(Name = "Çalışma Günleri")]
         public string CalismaGunleri { get; set; } = "Pazartesi - Cumartesi";
 
-        [Required]
+        [Required(ErrorMessage = "Bu Alan Zorunludur.")]
         [Display(Name = "Açılış Saati")]
         public TimeSpan AcilisSaati { get; set; } = new TimeSpan(9, 0, 0);
 
-        [Required]
+        [Required(ErrorMessage = "Bu Alan Zorunludur.")]
         [Display(Name = "Kapanış Saati")]
         public TimeSpan KapanisSaati { get; set; } = new TimeSpan(18, 0, 0);
 
