@@ -48,7 +48,8 @@ erDiagram
 
     KULLANICI {
         string Id PK
-        string AdSoyad
+        string Ad
+        string Soyad
         string Email
         string McpApiToken
     }
@@ -125,6 +126,7 @@ erDiagram
         decimal Ucret
         int Durum
         string MuayeneNotu
+        datetime OlusturulmaTarihi
     }
 ```
 
@@ -153,9 +155,9 @@ REST API uçları entity yerine DTO sınıfları döndürür ve LINQ sorguları 
 | :--- | :--- | :--- | :--- | :--- |
 | GET | `/api/veterinerler` | Herkese Açık | Tüm veteriner hekimleri uzmanlık ve hizmetleriyle listeler | 200 |
 | GET | `/api/veterinerler/uygun?hizmetId={id}&tarih={yyyy-MM-dd}` | Herkese Açık | Seçilen tarih ve hizmet için uygun hekim ve saatleri döner | 200, 400 |
-| GET | `/api/evcil-hayvanlar/{hayvanId}/asilar` | Giriş Gerekli | Evcil hayvanın geçmiş ve yaklaşan aşılarını döner (IDOR korumalı) | 200, 403, 404 |
-| GET | `/api/raporlar/hizmet-ciro` | Admin | Hizmet türüne göre randevu sayısı ve ciro raporu (LINQ GroupBy) | 200, 403 |
-| POST | `/api/randevular` | Üye / Admin | Çakışma kontrollü yeni randevu oluşturur | 201, 400, 404 |
+| GET | `/api/evcil-hayvanlar/{hayvanId}/asilar` | Giriş Gerekli | Evcil hayvanın geçmiş ve yaklaşan aşılarını döner (IDOR korumalı) | 200, 401, 403, 404 |
+| GET | `/api/raporlar/hizmet-ciro` | Admin | Hizmet türüne göre randevu sayısı ve ciro raporu (LINQ GroupBy) | 200, 400, 403 |
+| POST | `/api/randevular` | Üye / Admin | Çakışma kontrollü yeni randevu oluşturur | 201, 400, 401, 404 |
 
 ### Örnek İstek
 ```http
@@ -223,7 +225,7 @@ Uygulamada `/mcp` uç noktasında çalışan bir MCP sunucusu bulunmaktadır. İ
    ```
 2. Veritabanı bağlantı dizesini User Secrets üzerinden tanımlayın:
    ```bash
-   dotnet user-secrets set "ConnectionStrings:VarsayilanBaglanti" "Server=(localdb)\\mssqllocaldb;Database=VetKlinikDb;Trusted_Connection=True;MultipleActiveResultSets=true"
+   dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=(localdb)\\mssqllocaldb;Database=VetKlinikDb;Trusted_Connection=True;MultipleActiveResultSets=true"
    ```
 3. Veritabanını oluşturup uygulamayı çalıştırın:
    ```bash
