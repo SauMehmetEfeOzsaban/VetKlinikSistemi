@@ -220,7 +220,7 @@ Uygulamada `/mcp` uç noktasında çalışan bir MCP sunucusu bulunmaktadır. İ
 
 1. Depoyu klonlayın:
    ```bash
-   git clone [https://github.com/SauMehmetEfeOzsaban/VetKlinikSistemi.git](https://github.com/SauMehmetEfeOzsaban/VetKlinikSistemi.git)
+   git clone https://github.com/SauMehmetEfeOzsaban/VetKlinikSistemi.git
    cd VetKlinikSistemi
    ```
 2. Veritabanı bağlantı dizesini User Secrets üzerinden tanımlayın:
